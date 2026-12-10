@@ -1,0 +1,6 @@
+{
+  "name": "Finora",
+  "description": "Personal Finance & Income Expense Tracker with offline-first SQLite storage, cloud sync, budgets, analytics, savings goals, debt tracking, and multi-currency support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
