@@ -62,11 +62,28 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare environment & debug keystore
+      - name: Prepare environment, Firebase config & debug keystore
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ ! -f app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing from the repository. Please push app/google-services.json."
-            exit 1
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            else
+              {
+                echo "### ❌ Missing app/google-services.json"
+                echo "Copy **app/google-services.json** from AI Studio Code Editor and either:"
+                echo "1. Add it as a GitHub Actions Secret named \`GOOGLE_SERVICES_JSON\`, OR"
+                echo "2. Upload it into the \`app/\` folder of your GitHub repository."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::app/google-services.json is missing. Add it to app/ in GitHub or set the GOOGLE_SERVICES_JSON repository secret."
+              exit 1
+            fi
           fi
           if [ ! -f .env.example ]; then
             touch .env.example
