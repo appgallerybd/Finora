@@ -30,11 +30,31 @@ jobs:
       - name: Accept Android SDK Licenses & Install Required Platforms
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          SDK_MGR=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -r | head -n 1 || true)
+          if [ -z "$SDK_DIR" ] && [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK_DIR="/usr/local/lib/android/sdk"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDK_MGR=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDK_MGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDK_MGR=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -r | head -n 1 || true)
+          fi
+          if [ -z "$SDK_MGR" ]; then
+            SDK_MGR=$(command -v sdkmanager || true)
+          fi
+
           echo "Using SDK_DIR=$SDK_DIR, SDK_MGR=$SDK_MGR"
           if [ -n "$SDK_MGR" ]; then
-            yes | "$SDK_MGR" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-            "$SDK_MGR" --sdk_root="$SDK_DIR" "platforms;android-36.1" "build-tools;36.0.0" || "$SDK_MGR" --sdk_root="$SDK_DIR" "platforms;android-36" "build-tools;36.0.0" || true
+            set +o pipefail
+            yes | "$SDK_MGR" --sdk_root="$SDK_DIR" --licenses || true
+            set -o pipefail
+            "$SDK_MGR" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" \
+              || "$SDK_MGR" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          else
+            echo "::warning::sdkmanager not found; relying on pre-installed SDK packages."
           fi
 
       - name: Setup Gradle 9.3.1
@@ -44,6 +64,10 @@ jobs:
 
       - name: Prepare environment & debug keystore
         run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing from the repository. Please push app/google-services.json."
+            exit 1
+          fi
           if [ ! -f .env.example ]; then
             touch .env.example
           fi
@@ -74,7 +98,17 @@ jobs:
             echo "Gradle wrapper not found in repository; using pre-installed gradle 9.3.1"
             GRADLE_CMD="gradle"
           fi
-          "$GRADLE_CMD" assembleDebug --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+          set -o pipefail
+          if ! "$GRADLE_CMD" assembleDebug --no-daemon --no-configuration-cache --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" 2>&1 | tee gradle-build.log; then
+            {
+              echo "### ❌ Gradle Build Error Details"
+              echo '```'
+              grep -A 40 -E "^FAILURE:|Execution failed for task|^e: file://|Unresolved reference" gradle-build.log | head -n 80 || tail -n 80 gradle-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Collect Debug APK
         run: |
@@ -95,7 +129,7 @@ jobs:
             else
               GRADLE_CMD="gradle"
             fi
-            "$GRADLE_CMD" assembleRelease --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+            "$GRADLE_CMD" assembleRelease --no-daemon --no-configuration-cache --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
             cp app/build/outputs/apk/release/app-release.apk release-artifacts/Finora-release.apk
           else
             echo "Skipping Release APK (keystore secrets not configured)."
