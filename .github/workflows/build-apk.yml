@@ -37,8 +37,10 @@ jobs:
             "$SDK_MGR" --sdk_root="$SDK_DIR" "platforms;android-36.1" "build-tools;36.0.0" || "$SDK_MGR" --sdk_root="$SDK_DIR" "platforms;android-36" "build-tools;36.0.0" || true
           fi
 
-      - name: Setup Gradle
+      - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.3.1"
 
       - name: Prepare environment & debug keystore
         run: |
@@ -62,13 +64,17 @@ jobs:
             fi
           fi
 
-      - name: Prepare gradlew
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            sed -i 's/\r$//' gradlew
+            chmod +x gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            echo "Gradle wrapper not found in repository; using pre-installed gradle 9.3.1"
+            GRADLE_CMD="gradle"
+          fi
+          "$GRADLE_CMD" assembleDebug --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
       - name: Collect Debug APK
         run: |
@@ -84,7 +90,12 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
             echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+            if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+              GRADLE_CMD="./gradlew"
+            else
+              GRADLE_CMD="gradle"
+            fi
+            "$GRADLE_CMD" assembleRelease --no-daemon --no-configuration-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
             cp app/build/outputs/apk/release/app-release.apk release-artifacts/Finora-release.apk
           else
             echo "Skipping Release APK (keystore secrets not configured)."
