@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,23 +30,16 @@ import com.example.data.local.*
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.data.remote.FirestoreSyncService
+import com.example.data.remote.SupabaseAuthClient
 import com.example.data.repository.FinoraRepository
 import com.example.ui.FinoraViewModel
 import com.example.ui.auth.AuthScreen
-import com.example.ui.auth.signOutUser
 import com.example.ui.components.FinoraLockScreen
 import com.example.ui.screens.*
 import com.example.ui.theme.EmeraldGreen
 import com.example.ui.theme.FinoraTheme
 import com.example.util.LocalAppStrings
 import com.example.util.stringsFor
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -60,71 +52,35 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
-    }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
-}
-
 @Composable
 fun FinoraAppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val auth = remember(context) { SupabaseAuthClient(context) }
+    var currentUser by remember(context) { mutableStateOf(auth.currentUser()) }
     val prefsRepo = remember(context) { UserPreferencesRepository(context) }
     val userSettings by prefsRepo.settings.collectAsStateWithLifecycle(initialValue = UserSettings())
     val strings = remember(userSettings.language) { stringsFor(userSettings.language) }
-
-    val darkTheme = when (userSettings.themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
-
+    val darkTheme = when(userSettings.themeMode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
     CompositionLocalProvider(LocalAppStrings provides strings) {
-        FinoraTheme(darkTheme = darkTheme) {
-            val user = currentUser
-            if (user == null) {
-                AuthScreen(
-                    currentLanguage = userSettings.language,
-                    onLanguageChange = { lang ->
-                        scope.launch { prefsRepo.setLanguage(lang) }
-                    },
-                    onAuthSuccess = {}
-                )
-            } else {
-                val uid = user.uid
+        FinoraTheme(darkTheme=darkTheme) {
+            val user=currentUser
+            if(user==null) AuthScreen(currentLanguage=userSettings.language,onLanguageChange={lang->scope.launch{prefsRepo.setLanguage(lang)}},onAuthSuccess={currentUser=it})
+            else {
+                val uid=user.id
                 key(uid) {
-                    val finoraVm: FinoraViewModel = viewModel(
-                        key = uid,
-                        factory = viewModelFactory {
-                            initializer {
-                                val app = checkNotNull(this[APPLICATION_KEY]) {
-                                    "APPLICATION_KEY missing from CreationExtras"
-                                }
-                                val db = FinoraDatabase.getInstance(app)
-                                val syncService = FirestoreSyncService(app)
-                                val repo = FinoraRepository(
-                                    context = app,
-                                    dao = db.finoraDao(),
-                                    syncService = syncService,
-                                    prefs = UserPreferencesRepository(app)
-                                )
-                                FinoraViewModel(
-                                    repository = repo,
-                                    currentUserId = uid,
-                                    displayName = user.displayName ?: "Finora User",
-                                    email = user.email,
-                                    photoUrl = user.photoUrl?.toString()
-                                )
-                            }
+                    val vm: FinoraViewModel = viewModel(key=uid,factory=viewModelFactory {
+                        initializer {
+                            val app=checkNotNull(this[APPLICATION_KEY])
+                            val db=FinoraDatabase.getInstance(app)
+                            val sync=FirestoreSyncService(app)
+                            val repo=FinoraRepository(context=app,dao=db.finoraDao(),syncService=sync,prefs=UserPreferencesRepository(app))
+                            FinoraViewModel(repository=repo,currentUserId=uid,displayName=user.displayName ?: user.email ?: "Finora User",email=user.email,photoUrl=null)
                         }
-                    )
-                    FinoraMainScaffold(viewModel = finoraVm)
+                    })
+                    FinoraMainScaffold(viewModel=vm,onSignOut={
+                        scope.launch { auth.signOut(); currentUser=null }
+                    })
                 }
             }
         }
@@ -132,11 +88,10 @@ fun FinoraAppRoot() {
 }
 
 @Composable
-private fun FinoraMainScaffold(viewModel: FinoraViewModel) {
+private fun FinoraMainScaffold(viewModel: FinoraViewModel, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var unlockedInSession by remember { mutableStateOf(false) }
@@ -317,7 +272,7 @@ private fun FinoraMainScaffold(viewModel: FinoraViewModel) {
                     onSetNotifications = { m, b, r, d -> viewModel.setNotificationSettings(m, b, r, d) },
                     onDeleteAllData = {
                         viewModel.deleteAllData {
-                            signOutUser(credentialManager, scope)
+                            onSignOut()
                         }
                     },
                     onSignOut = {

@@ -1,342 +1,63 @@
 package com.example.ui.auth
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
-import com.example.R
 import com.example.data.local.AppLanguage
+import com.example.data.remote.SupabaseAuthClient
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.DeepNavyDark
 import com.example.ui.theme.EmeraldGreen
 import com.example.ui.theme.SoftMint
-import com.example.util.LocalAppStrings
+import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen(
-    currentLanguage: AppLanguage,
-    onLanguageChange: (AppLanguage) -> Unit,
-    onAuthSuccess: () -> Unit
-) {
-    val context = LocalContext.current
-    val strings = LocalAppStrings.current
+fun AuthScreen(currentLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit, onAuthSuccess: (SupabaseAuthClient.User) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val auth = remember(context) { SupabaseAuthClient(context) }
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(DeepNavyDark, DeepNavy, MaterialTheme.colorScheme.background)
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-                .widthIn(max = 520.dp)
-                .align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Top bar: Brand + Language Switcher
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(EmeraldGreen),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = strings.appName,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+    var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }; var register by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    val bn = currentLanguage == AppLanguage.BENGALI
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(DeepNavyDark, DeepNavy, MaterialTheme.colorScheme.background))).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).widthIn(max=520.dp).align(Alignment.TopCenter), horizontalAlignment=Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Rounded.AccountBalanceWallet, null, tint=EmeraldGreen); Spacer(Modifier.width(10.dp)); Text("Finora", color=Color.White, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold) }
+                TextButton(onClick={onLanguageChange(if(bn) AppLanguage.ENGLISH else AppLanguage.BENGALI)}) { Text(if(bn) "EN" else "বাংলা", color=Color.White) }
+            }
+            Spacer(Modifier.height(44.dp))
+            Text(if(bn) "আপনার অর্থের হিসাব থাকুক সহজ" else "Take control of your money", color=Color.White, style=MaterialTheme.typography.headlineMedium, textAlign=TextAlign.Center, fontWeight=FontWeight.Bold)
+            Text(if(bn) "নিরাপদে লগইন করুন অথবা নতুন অ্যাকাউন্ট খুলুন।" else "Sign in securely or create a new account.", color=SoftMint, textAlign=TextAlign.Center)
+            Spacer(Modifier.height(28.dp))
+            Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(20.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text(if(register) { if(bn) "নতুন অ্যাকাউন্ট" else "Create account" } else { if(bn) "লগইন" else "Welcome back" }, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+                    if(register) OutlinedTextField(name,{name=it},label={Text(if(bn) "আপনার নাম" else "Name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(password,{password=it},label={Text(if(bn) "পাসওয়ার্ড" else "Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+                    if(!error.isNullOrBlank()) Text(error!!,color=MaterialTheme.colorScheme.error)
+                    Button(onClick={error=null;loading=true;scope.launch { val result=if(register) auth.signUp(email,password,name) else auth.signIn(email,password); loading=false; result.onSuccess{onAuthSuccess(it.user)}.onFailure{error=it.localizedMessage ?: "Authentication failed"} }},enabled=!loading && email.isNotBlank() && password.isNotBlank() && (!register || name.isNotBlank()),modifier=Modifier.fillMaxWidth().height(52.dp),colors=ButtonDefaults.buttonColors(containerColor=EmeraldGreen)) {
+                        if(loading) CircularProgressIndicator(Modifier.size(22.dp),color=Color.White) else Text(if(register) {if(bn) "রেজিস্ট্রেশন করুন" else "Create account"} else {if(bn) "লগইন করুন" else "Sign in"},color=Color.White)
                     }
-                    Column {
-                        Text(
-                            text = strings.appName,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = strings.tagline,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SoftMint
-                        )
-                    }
-                }
-
-                SegmentedLanguagePill(
-                    currentLanguage = currentLanguage,
-                    onLanguageChange = onLanguageChange
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Hero Artwork Card
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = DeepNavy),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_finora_onboarding_1796920387346),
-                    contentDescription = strings.onboardingHeadline,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = strings.onboardingHeadline,
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = strings.onboardingSubtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Feature highlights
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FeatureHighlightRow(
-                        icon = Icons.Rounded.CloudDone,
-                        title = if (currentLanguage == AppLanguage.BENGALI) "অফলাইন SQLite + ক্লাউড সিঙ্ক" else "Offline-First SQLite + Cloud Sync",
-                        subtitle = if (currentLanguage == AppLanguage.BENGALI) "ইন্টারনেট ছাড়াই লেনদেন যোগ করুন, অনলাইনে স্বয়ংক্রিয় ব্যাকআপ।" else "Log expenses offline anytime and sync across devices automatically."
-                    )
-                    FeatureHighlightRow(
-                        icon = Icons.Rounded.Insights,
-                        title = if (currentLanguage == AppLanguage.BENGALI) "বাজেট, লক্ষ্য, ঋণ ও রিপোর্ট" else "Budgets, Goals, Debts & Reports",
-                        subtitle = if (currentLanguage == AppLanguage.BENGALI) "স্মার্ট বাজেট সতর্কতা এবং PDF, Excel, CSV এক্সপোর্ট।" else "Smart threshold alerts with PDF, Excel (.xlsx), and CSV exports."
-                    )
-                    FeatureHighlightRow(
-                        icon = Icons.Rounded.Lock,
-                        title = if (currentLanguage == AppLanguage.BENGALI) "নিরাপদ ডেটা আইসোলেশন" else "Private & Encrypted Access",
-                        subtitle = strings.securityNote
-                    )
+                    TextButton(onClick={register=!register;error=null},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(if(register) {if(bn) "আগে থেকেই অ্যাকাউন্ট আছে? লগইন" else "Already registered? Sign in"} else {if(bn) "নতুন ব্যবহারকারী? অ্যাকাউন্ট খুলুন" else "New user? Create account"}) }
                 }
             }
-
-            if (!errorMessage.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = errorMessage!!,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Button(
-                onClick = {
-                    errorMessage = null
-                    isLoading = true
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {
-                            isLoading = false
-                            onAuthSuccess()
-                        },
-                        onAuthError = { msg ->
-                            isLoading = false
-                            errorMessage = msg
-                        },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isLoading = false
-                        }
-                    )
-                },
-                enabled = !isLoading,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldGreen,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("google_sign_in_button")
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = Color.White,
-                        strokeWidth = 2.5.dp
-                    )
-                } else {
-                    Text(
-                        text = strings.signInWithGoogle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun SegmentedLanguagePill(
-    currentLanguage: AppLanguage,
-    onLanguageChange: (AppLanguage) -> Unit
-) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.14f)
-    ) {
-        Row(
-            modifier = Modifier.padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppLanguage.entries.forEach { lang ->
-                val selected = lang == currentLanguage
-                Surface(
-                    onClick = { onLanguageChange(lang) },
-                    shape = CircleShape,
-                    color = if (selected) EmeraldGreen else Color.Transparent,
-                    modifier = Modifier
-                        .height(32.dp)
-                        .testTag("auth_lang_${lang.code}")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    ) {
-                        Text(
-                            text = if (lang == AppLanguage.ENGLISH) "EN" else "বাং",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeatureHighlightRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(EmeraldGreen.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = EmeraldGreen,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.height(18.dp)); Text(if(bn) "Supabase Authentication দ্বারা সুরক্ষিত" else "Secured by Supabase Authentication",color=SoftMint)
         }
     }
 }
