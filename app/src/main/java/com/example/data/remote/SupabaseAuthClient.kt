@@ -3,6 +3,16 @@ package com.example.data.remote
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -17,6 +27,9 @@ import java.net.URL
 class SupabaseAuthClient(context: Context) {
     private val preferences = context.applicationContext
         .getSharedPreferences("finora_supabase_auth", Context.MODE_PRIVATE)
+    private val refreshMutex = Mutex()
+    private val sessionLock = Any()
+    private val keyAlias = "finora_supabase_session_v1"
 
     data class User(val id: String, val email: String?, val displayName: String?)
     data class Session(val accessToken: String, val refreshToken: String, val user: User)
@@ -32,12 +45,18 @@ class SupabaseAuthClient(context: Context) {
         private const val PREF_EXPIRES_AT = "expires_at"
     }
 
-    fun currentUser(): User? {
-        val id = preferences.getString(PREF_USER_ID, null) ?: return null
-        return User(id, preferences.getString(PREF_EMAIL, null), preferences.getString(PREF_NAME, null))
+    private fun readSession(): JSONObject? = synchronized(sessionLock) {
+        val encrypted = preferences.getString("encrypted_session", null) ?: return@synchronized null
+        runCatching { JSONObject(decrypt(encrypted)) }.getOrNull()
     }
 
-    fun accessToken(): String? = preferences.getString(PREF_ACCESS, null)
+    fun currentUser(): User? {
+        val session = readSession() ?: return null
+        val id = session.optString("user_id").takeIf { it.isNotBlank() } ?: return null
+        return User(id, session.optString("email").takeIf { it.isNotBlank() }, session.optString("display_name").takeIf { it.isNotBlank() })
+    }
+
+    fun accessToken(): String? = readSession()?.optString("access_token")?.takeIf { it.isNotBlank() }
 
     suspend fun signIn(email: String, password: String): Result<Session> =
         authenticate("token?grant_type=password", email, password)
@@ -51,23 +70,25 @@ class SupabaseAuthClient(context: Context) {
         )
 
     /** Refreshes a near-expiry session and persists Supabase's rotated refresh token. */
+    /** Serialize refresh-token rotation so concurrent requests cannot invalidate each other's tokens. */
     suspend fun refreshSession(force: Boolean = false): Result<Session?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val refresh = preferences.getString(PREF_REFRESH, null) ?: return@runCatching null
-            val expiry = preferences.getLong(PREF_EXPIRES_AT, 0L)
-            if (!force && expiry > System.currentTimeMillis() / 1000L + 60L) {
-                val user = currentUser() ?: return@runCatching null
-                return@runCatching Session(accessToken().orEmpty(), refresh, user)
+        refreshMutex.withLock {
+            runCatching {
+                val stored = readSession() ?: return@runCatching null
+                val refresh = stored.optString("refresh_token").takeIf { it.isNotBlank() } ?: return@runCatching null
+                val expiry = stored.optLong("expires_at", 0L)
+                if (!force && expiry > System.currentTimeMillis() / 1000L + 90L) return@runCatching parseStoredSession(stored)
+                val response = request("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))
+                val session = parseSession(response)
+                saveSession(session, response.optLong("expires_in", 3600L))
+                session
             }
-            val response = request(
-                "POST",
-                "/auth/v1/token?grant_type=refresh_token",
-                JSONObject().put("refresh_token", refresh)
-            )
-            val session = parseSession(response)
-            saveSession(session, response.optLong("expires_in", 3600L))
-            session
         }
+    }
+
+    private fun parseStoredSession(json: JSONObject): Session {
+        val user = User(json.optString("user_id"), json.optString("email").takeIf { it.isNotBlank() }, json.optString("display_name").takeIf { it.isNotBlank() })
+        return Session(json.optString("access_token"), json.optString("refresh_token"), user)
     }
 
     /** Sends Supabase's password-recovery email. Configure the app redirect URL in Supabase Auth settings if using deep links. */
@@ -130,19 +151,41 @@ class SupabaseAuthClient(context: Context) {
     }
 
     fun clearSession() {
-        preferences.edit().clear().apply()
+        synchronized(sessionLock) { preferences.edit().remove("encrypted_session").commit() }
     }
 
     private fun saveSession(session: Session, expiresInSeconds: Long) {
         val expiresAt = System.currentTimeMillis() / 1000L + expiresInSeconds.coerceAtLeast(60L)
-        preferences.edit()
-            .putString(PREF_ACCESS, session.accessToken)
-            .putString(PREF_REFRESH, session.refreshToken)
-            .putString(PREF_USER_ID, session.user.id)
-            .putString(PREF_EMAIL, session.user.email)
-            .putString(PREF_NAME, session.user.displayName)
-            .putLong(PREF_EXPIRES_AT, expiresAt)
-            .apply()
+        val json = JSONObject().put("access_token", session.accessToken).put("refresh_token", session.refreshToken)
+            .put("user_id", session.user.id).put("email", session.user.email ?: "")
+            .put("display_name", session.user.displayName ?: "").put("expires_at", expiresAt)
+        val encrypted = encrypt(json.toString())
+        synchronized(sessionLock) { preferences.edit().putString("encrypted_session", encrypted).commit() }
+    }
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun encrypt(plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val combined = cipher.iv + cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String {
+        val combined = Base64.decode(value, Base64.NO_WRAP)
+        require(combined.size > 12) { "Invalid encrypted session" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, combined.copyOfRange(0, 12)))
+        return String(cipher.doFinal(combined.copyOfRange(12, combined.size)), Charsets.UTF_8)
     }
 
     private fun request(
