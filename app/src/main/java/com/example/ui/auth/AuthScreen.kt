@@ -54,7 +54,32 @@ fun AuthScreen(currentLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> 
                     Button(onClick={error=null;loading=true;scope.launch { val result=if(register) auth.signUp(email,password,name) else auth.signIn(email,password); loading=false; result.onSuccess{onAuthSuccess(it.user)}.onFailure{error=it.localizedMessage ?: "Authentication failed"} }},enabled=!loading && email.isNotBlank() && password.isNotBlank() && (!register || name.isNotBlank()),modifier=Modifier.fillMaxWidth().height(52.dp),colors=ButtonDefaults.buttonColors(containerColor=EmeraldGreen)) {
                         if(loading) CircularProgressIndicator(Modifier.size(22.dp),color=Color.White) else Text(if(register) {if(bn) "রেজিস্ট্রেশন করুন" else "Create account"} else {if(bn) "লগইন করুন" else "Sign in"},color=Color.White)
                     }
-                    if (!register) TextButton(onClick={\n                        error=null; notice=null; loading=true\n                        scope.launch {\n                            auth.requestPasswordReset(email).onSuccess { notice=if(bn) "পাসওয়ার্ড রিসেটের নির্দেশনা আপনার ইমেইলে পাঠানো হয়েছে (যদি অ্যাকাউন্টটি থাকে)।" else "If an account exists for this email, password reset instructions have been sent." }.onFailure { error=it.localizedMessage ?: "Password reset failed" }\n                            loading=false\n                        }\n                    }, enabled=!loading && email.isNotBlank(), modifier=Modifier.align(Alignment.End)) { Text(if(bn) "পাসওয়ার্ড ভুলে গেছেন?" else "Forgot password?") }\n                    TextButton(onClick={register=!register;error=null;notice=null},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(if(register) {if(bn) "আগে থেকেই অ্যাকাউন্ট আছে? লগইন" else "Already registered? Sign in"} else {if(bn) "নতুন ব্যবহারকারী? অ্যাকাউন্ট খুলুন" else "New user? Create account"}) }
+                    if (!register) {
+                        TextButton(
+                            onClick = {
+                                error = null
+                                notice = null
+                                loading = true
+                                scope.launch {
+                                    auth.requestPasswordReset(email)
+                                        .onSuccess {
+                                            notice = if (bn) {
+                                                "পাসওয়ার্ড রিসেটের নির্দেশনা আপনার ইমেইলে পাঠানো হয়েছে (যদি অ্যাকাউন্টটি থাকে)।"
+                                            } else {
+                                                "If an account exists for this email, password reset instructions have been sent."
+                                            }
+                                        }
+                                        .onFailure { error = it.localizedMessage ?: "Password reset failed" }
+                                    loading = false
+                                }
+                            },
+                            enabled = !loading && email.isNotBlank(),
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(if (bn) "পাসওয়ার্ড ভুলে গেছেন?" else "Forgot password?")
+                        }
+                    }
+                    TextButton(onClick={register=!register;error=null;notice=null},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(if(register) {if(bn) "আগে থেকেই অ্যাকাউন্ট আছে? লগইন" else "Already registered? Sign in"} else {if(bn) "নতুন ব্যবহারকারী? অ্যাকাউন্ট খুলুন" else "New user? Create account"}) }
                 }
             }
             Spacer(Modifier.height(18.dp)); Text(if(bn) "Supabase Authentication দ্বারা সুরক্ষিত" else "Secured by Supabase Authentication",color=SoftMint)
