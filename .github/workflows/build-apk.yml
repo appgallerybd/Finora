@@ -85,6 +85,15 @@ jobs:
             fi
           fi
 
+      - name: Run JVM unit tests
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            GRADLE_CMD="./gradlew"
+          else
+            GRADLE_CMD="gradle"
+          fi
+          "$GRADLE_CMD" testDebugUnitTest --no-daemon --no-configuration-cache --max-workers=2
+
       - name: Build Debug APK
         run: |
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
