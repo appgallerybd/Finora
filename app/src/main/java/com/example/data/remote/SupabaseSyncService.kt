@@ -161,7 +161,7 @@ class SupabaseSyncService(
         val localById = local.associateBy(id)
         val chosen = remote.filter { item ->
             val old = localById[id(item)]
-            old == null || status(old) == SyncStatus.SYNCED.name || remoteTime(item) > localTime(old)
+            old == null || (status(old) == SyncStatus.SYNCED.name && remoteTime(item) > localTime(old))
         }
         if (chosen.isNotEmpty()) save(chosen)
         return chosen.size
