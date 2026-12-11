@@ -1,7 +1,6 @@
 package com.example.data.remote
 
 import android.content.Context
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -11,25 +10,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Supabase Auth REST client. The publishable key is intentionally a public
- * client credential; row-level security must protect every database table.
- * Never put a service_role key in the Android application.
+ * Supabase Auth REST client. The publishable key is a public client credential.
+ * Database access must always be protected by Row Level Security.
+ * Never place a service_role key in this Android application.
  */
 class SupabaseAuthClient(context: Context) {
     private val preferences = context.applicationContext
         .getSharedPreferences("finora_supabase_auth", Context.MODE_PRIVATE)
 
-    data class User(
-        val id: String,
-        val email: String?,
-        val displayName: String?
-    )
-
-    data class Session(
-        val accessToken: String,
-        val refreshToken: String,
-        val user: User
-    )
+    data class User(val id: String, val email: String?, val displayName: String?)
+    data class Session(val accessToken: String, val refreshToken: String, val user: User)
 
     companion object {
         private const val SUPABASE_URL = "https://mmwnjpvwnbanmbuvznvs.supabase.co"
@@ -39,15 +29,12 @@ class SupabaseAuthClient(context: Context) {
         private const val PREF_USER_ID = "user_id"
         private const val PREF_EMAIL = "email"
         private const val PREF_NAME = "display_name"
+        private const val PREF_EXPIRES_AT = "expires_at"
     }
 
     fun currentUser(): User? {
         val id = preferences.getString(PREF_USER_ID, null) ?: return null
-        return User(
-            id = id,
-            email = preferences.getString(PREF_EMAIL, null),
-            displayName = preferences.getString(PREF_NAME, null)
-        )
+        return User(id, preferences.getString(PREF_EMAIL, null), preferences.getString(PREF_NAME, null))
     }
 
     fun accessToken(): String? = preferences.getString(PREF_ACCESS, null)
@@ -63,6 +50,35 @@ class SupabaseAuthClient(context: Context) {
             JSONObject().put("data", JSONObject().put("display_name", displayName.trim()))
         )
 
+    /** Refreshes a near-expiry session and persists Supabase's rotated refresh token. */
+    suspend fun refreshSession(force: Boolean = false): Result<Session?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val refresh = preferences.getString(PREF_REFRESH, null) ?: return@runCatching null
+            val expiry = preferences.getLong(PREF_EXPIRES_AT, 0L)
+            if (!force && expiry > System.currentTimeMillis() / 1000L + 60L) {
+                val user = currentUser() ?: return@runCatching null
+                return@runCatching Session(accessToken().orEmpty(), refresh, user)
+            }
+            val response = request(
+                "POST",
+                "/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", refresh)
+            )
+            val session = parseSession(response)
+            saveSession(session, response.optLong("expires_in", 3600L))
+            session
+        }
+    }
+
+    /** Sends Supabase's password-recovery email. Configure the app redirect URL in Supabase Auth settings if using deep links. */
+    suspend fun requestPasswordReset(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(email.isNotBlank()) { "পাসওয়ার্ড রিসেটের জন্য ইমেইল লিখুন।" }
+            request("POST", "/auth/v1/recover", JSONObject().put("email", email.trim()))
+            Unit
+        }
+    }
+
     private suspend fun authenticate(
         endpoint: String,
         email: String,
@@ -76,31 +92,40 @@ class SupabaseAuthClient(context: Context) {
                 .put("email", email.trim())
                 .put("password", password)
             val response = request("POST", "/auth/v1/$endpoint", body)
-            val access = response.optString("access_token")
-            val refresh = response.optString("refresh_token")
-            val userJson = response.optJSONObject("user") ?: response
-            if (access.isBlank()) {
+            if (response.optString("access_token").isBlank()) {
                 throw IllegalStateException(
                     "অ্যাকাউন্ট তৈরি হয়েছে। ইমেইল ভেরিফিকেশন সম্পন্ন করে আবার লগইন করুন।"
                 )
             }
-            val user = User(
-                id = userJson.optString("id"),
-                email = userJson.optString("email").takeIf { it.isNotBlank() },
-                displayName = userJson.optJSONObject("user_metadata")
-                    ?.optString("display_name")?.takeIf { it.isNotBlank() }
-            )
-            check(user.id.isNotBlank()) { "Supabase থেকে User ID পাওয়া যায়নি।" }
-            val session = Session(access, refresh, user)
-            saveSession(session)
-            session
+            parseSession(response).also {
+                saveSession(it, response.optLong("expires_in", 3600L))
+            }
         }
+    }
+
+    private fun parseSession(response: JSONObject): Session {
+        val access = response.optString("access_token")
+        val refresh = response.optString("refresh_token")
+        val userJson = response.optJSONObject("user") ?: response
+        check(access.isNotBlank() && refresh.isNotBlank()) { "Supabase session token পাওয়া যায়নি।" }
+        val metadata = userJson.optJSONObject("user_metadata")
+        val user = User(
+            id = userJson.optString("id"),
+            email = userJson.optString("email").takeIf { it.isNotBlank() },
+            displayName = metadata?.optString("display_name")?.takeIf { it.isNotBlank() }
+        )
+        check(user.id.isNotBlank()) { "Supabase থেকে User ID পাওয়া যায়নি।" }
+        return Session(access, refresh, user)
     }
 
     suspend fun signOut(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            accessToken()?.let { request("POST", "/auth/v1/logout", null, it) }
-            clearSession()
+            val token = accessToken()
+            try {
+                if (!token.isNullOrBlank()) request("POST", "/auth/v1/logout", null, token)
+            } finally {
+                clearSession()
+            }
         }
     }
 
@@ -108,13 +133,15 @@ class SupabaseAuthClient(context: Context) {
         preferences.edit().clear().apply()
     }
 
-    private fun saveSession(session: Session) {
+    private fun saveSession(session: Session, expiresInSeconds: Long) {
+        val expiresAt = System.currentTimeMillis() / 1000L + expiresInSeconds.coerceAtLeast(60L)
         preferences.edit()
             .putString(PREF_ACCESS, session.accessToken)
             .putString(PREF_REFRESH, session.refreshToken)
             .putString(PREF_USER_ID, session.user.id)
             .putString(PREF_EMAIL, session.user.email)
             .putString(PREF_NAME, session.user.displayName)
+            .putLong(PREF_EXPIRES_AT, expiresAt)
             .apply()
     }
 
@@ -124,7 +151,7 @@ class SupabaseAuthClient(context: Context) {
         body: JSONObject?,
         bearer: String? = null
     ): JSONObject {
-        val connection = (URL(SUPABASE_URL.trimEnd('/') + path).openConnection() as HttpURLConnection)
+        val connection = URL(SUPABASE_URL.trimEnd('/') + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.connectTimeout = 15000
@@ -139,12 +166,12 @@ class SupabaseAuthClient(context: Context) {
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.use { input ->
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
+            val responseText = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
             }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching {
-                    val json = JSONObject(text)
+                    val json = JSONObject(responseText)
                     json.optString("msg").ifBlank {
                         json.optString("message").ifBlank {
                             json.optString("error_description").ifBlank { json.optString("error") }
@@ -153,7 +180,7 @@ class SupabaseAuthClient(context: Context) {
                 }.getOrDefault("")
                 throw IllegalStateException(message.ifBlank { "Supabase Auth error ($code)" })
             }
-            return if (text.isBlank()) JSONObject() else JSONObject(text)
+            return if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
         } finally {
             connection.disconnect()
         }
