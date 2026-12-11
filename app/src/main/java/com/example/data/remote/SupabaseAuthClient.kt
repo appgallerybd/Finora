@@ -46,8 +46,33 @@ class SupabaseAuthClient(context: Context) {
     }
 
     private fun readSession(): JSONObject? = synchronized(sessionLock) {
-        val encrypted = preferences.getString("encrypted_session", null) ?: return@synchronized null
-        runCatching { JSONObject(decrypt(encrypted)) }.getOrNull()
+        val encrypted = preferences.getString("encrypted_session", null)
+        if (!encrypted.isNullOrBlank()) {
+            return@synchronized runCatching { JSONObject(decrypt(encrypted)) }.getOrNull()
+        }
+
+        // One-time migration from the previous plaintext SharedPreferences format.
+        val access = preferences.getString(PREF_ACCESS, null)
+        val refresh = preferences.getString(PREF_REFRESH, null)
+        val userId = preferences.getString(PREF_USER_ID, null)
+        if (access.isNullOrBlank() || refresh.isNullOrBlank() || userId.isNullOrBlank()) {
+            return@synchronized null
+        }
+        val legacy = JSONObject()
+            .put("access_token", access)
+            .put("refresh_token", refresh)
+            .put("user_id", userId)
+            .put("email", preferences.getString(PREF_EMAIL, "") ?: "")
+            .put("display_name", preferences.getString(PREF_NAME, "") ?: "")
+            .put("expires_at", preferences.getLong(PREF_EXPIRES_AT, 0L))
+        runCatching {
+            preferences.edit()
+                .putString("encrypted_session", encrypt(legacy.toString()))
+                .remove(PREF_ACCESS).remove(PREF_REFRESH).remove(PREF_USER_ID)
+                .remove(PREF_EMAIL).remove(PREF_NAME).remove(PREF_EXPIRES_AT)
+                .commit()
+        }.getOrThrow()
+        legacy
     }
 
     fun currentUser(): User? {
