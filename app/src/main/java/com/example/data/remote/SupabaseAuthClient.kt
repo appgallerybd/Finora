@@ -9,6 +9,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.UUID
+import java.net.URLEncoder
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -82,6 +85,44 @@ class SupabaseAuthClient(context: Context) {
     }
 
     fun accessToken(): String? = readSession()?.optString("access_token")?.takeIf { it.isNotBlank() }
+
+    /** Creates a PKCE-protected Google OAuth URL. The verifier stays on-device until callback. */
+    suspend fun createGoogleOAuthUrl(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val verifier = Base64.encodeToString(
+                ByteArray(64).also { java.security.SecureRandom().nextBytes(it) },
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+            val challenge = Base64.encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+            preferences.edit().putString("google_oauth_verifier", verifier).commit()
+            val redirect = "com.aistudio.finora.mzkvqr://login-callback"
+            val query = "provider=google&redirect_to=" + java.net.URLEncoder.encode(redirect, "UTF-8") +
+                "&code_challenge=" + java.net.URLEncoder.encode(challenge, "UTF-8") +
+                "&code_challenge_method=s256"
+            "$SUPABASE_URL/auth/v1/authorize?$query"
+        }
+    }
+
+    /** Exchanges the one-time PKCE authorization code and persists the Supabase session. */
+    suspend fun exchangeGoogleOAuthCode(code: String): Result<Session> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(code.isNotBlank()) { "Google থেকে authorization code পাওয়া যায়নি।" }
+            val verifier = preferences.getString("google_oauth_verifier", null)
+                ?: error("লগইন সেশন পাওয়া যায়নি। আবার Google দিয়ে চেষ্টা করুন।")
+            val response = request(
+                "POST",
+                "/auth/v1/token?grant_type=pkce",
+                JSONObject().put("auth_code", code).put("code_verifier", verifier)
+            )
+            parseSession(response).also {
+                saveSession(it, response.optLong("expires_in", 3600L))
+                preferences.edit().remove("google_oauth_verifier").commit()
+            }
+        }
+    }
 
     suspend fun signIn(email: String, password: String): Result<Session> =
         authenticate("token?grant_type=password", email, password)
@@ -158,7 +199,7 @@ class SupabaseAuthClient(context: Context) {
         val user = User(
             id = userJson.optString("id"),
             email = userJson.optString("email").takeIf { it.isNotBlank() },
-            displayName = metadata?.optString("display_name")?.takeIf { it.isNotBlank() }
+            displayName = metadata?.let { m -> m.optString("display_name").ifBlank { m.optString("full_name") }.ifBlank { m.optString("name") } }?.takeIf { it.isNotBlank() }
         )
         check(user.id.isNotBlank()) { "Supabase থেকে User ID পাওয়া যায়নি।" }
         return Session(access, refresh, user)
