@@ -284,7 +284,7 @@ private fun FinoraMainScaffold(viewModel: FinoraViewModel, onSignOut: () -> Unit
                         }
                     },
                     onSignOut = {
-                        signOutUser(credentialManager, scope)
+                        onSignOut()
                     }
                 )
             }
