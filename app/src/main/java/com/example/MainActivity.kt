@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.activity.compose.setContent
@@ -45,23 +47,54 @@ import com.example.ui.theme.FinoraTheme
 import com.example.util.LocalAppStrings
 import com.example.util.stringsFor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class MainActivity : FragmentActivity() {
+    private val oauthCallback = MutableStateFlow<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        oauthCallback.value = intent?.data
         enableEdgeToEdge()
-        setContent {
-            FinoraAppRoot()
-        }
+        setContent { FinoraAppRoot(oauthCallback) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        oauthCallback.value = intent.data
     }
 }
 
 @Composable
-fun FinoraAppRoot() {
+fun FinoraAppRoot(oauthCallback: StateFlow<Uri?>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val auth = remember(context) { SupabaseAuthClient(context) }
     var currentUser by remember(context) { mutableStateOf(auth.currentUser()) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var oauthLoading by remember { mutableStateOf(false) }
+    val callbackUri by oauthCallback.collectAsStateWithLifecycle()
+    LaunchedEffect(callbackUri) {
+        val uri = callbackUri ?: return@LaunchedEffect
+        if (uri.scheme == "com.aistudio.finora.mzkvqr" && uri.host == "login-callback") {
+            val code = uri.getQueryParameter("code")
+            val providerError = uri.getQueryParameter("error_description") ?: uri.getQueryParameter("error")
+            if (!providerError.isNullOrBlank()) {
+                authError = providerError
+            } else if (!code.isNullOrBlank()) {
+                oauthLoading = true
+                auth.exchangeGoogleOAuthCode(code)
+                    .onSuccess { currentUser = it.user; authError = null }
+                    .onFailure { authError = it.localizedMessage ?: "Google sign-in failed" }
+                oauthLoading = false
+            } else {
+                authError = "Google sign-in সম্পন্ন হয়নি। আবার চেষ্টা করুন।"
+            }
+        }
+        (oauthCallback as? MutableStateFlow<Uri?>)?.value = null
+    }
     LaunchedEffect(auth) {
         if (auth.currentUser() != null) {
             auth.refreshSession().onSuccess { refreshed ->
@@ -77,8 +110,28 @@ fun FinoraAppRoot() {
     CompositionLocalProvider(LocalAppStrings provides strings) {
         FinoraTheme(darkTheme=darkTheme) {
             val user=currentUser
-            if(user==null) AuthScreen(currentLanguage=userSettings.language,onLanguageChange={lang->scope.launch{prefsRepo.setLanguage(lang)}},onAuthSuccess={currentUser=it})
-            else {
+            if (user == null) {
+                AuthScreen(
+                    currentLanguage = userSettings.language,
+                    onLanguageChange = { lang -> scope.launch { prefsRepo.setLanguage(lang) } },
+                    loading = oauthLoading,
+                    error = authError,
+                    onGoogleSignIn = {
+                        authError = null
+                        oauthLoading = true
+                        scope.launch {
+                            auth.createGoogleOAuthUrl()
+                                .onSuccess { url ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }.onFailure { authError = it.localizedMessage ?: "Browser চালু করা যায়নি।" }
+                                }
+                                .onFailure { authError = it.localizedMessage ?: "Google sign-in শুরু করা যায়নি।" }
+                            oauthLoading = false
+                        }
+                    }
+                )
+            } else {
                 val uid=user.id
                 key(uid) {
                     val vm: FinoraViewModel = viewModel(key=uid,factory=viewModelFactory {
