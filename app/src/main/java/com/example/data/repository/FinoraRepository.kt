@@ -5,7 +5,7 @@ import android.util.Log
 import com.example.data.local.*
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
-import com.example.data.remote.FirestoreSyncService
+import com.example.data.remote.SupabaseSyncService
 import com.example.util.CurrencyFormatter
 import com.example.util.DateUtils
 import com.example.util.NotificationHelper
@@ -22,7 +22,7 @@ import java.util.UUID
 class FinoraRepository(
     private val context: Context,
     private val dao: FinoraDao,
-    private val syncService: FirestoreSyncService,
+    private val syncService: SupabaseSyncService,
     val prefs: UserPreferencesRepository
 ) {
     private val syncMutex = Mutex()
