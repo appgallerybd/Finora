@@ -55,7 +55,7 @@ class FinoraSyncWorker(
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
-                "finora-sync-$userId", ExistingWorkPolicy.REPLACE, request
+                "finora-sync-$userId", ExistingWorkPolicy.APPEND_OR_REPLACE, request
             )
         }
 
