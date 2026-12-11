@@ -58,6 +58,14 @@ fun FinoraAppRoot() {
     val scope = rememberCoroutineScope()
     val auth = remember(context) { SupabaseAuthClient(context) }
     var currentUser by remember(context) { mutableStateOf(auth.currentUser()) }
+    LaunchedEffect(auth) {
+        if (auth.currentUser() != null) {
+            auth.refreshSession().onSuccess { refreshed ->
+                currentUser = refreshed?.user ?: auth.currentUser()
+            }
+            // A temporary network failure must not erase the locally cached login.
+        }
+    }
     val prefsRepo = remember(context) { UserPreferencesRepository(context) }
     val userSettings by prefsRepo.settings.collectAsStateWithLifecycle(initialValue = UserSettings())
     val strings = remember(userSettings.language) { stringsFor(userSettings.language) }
