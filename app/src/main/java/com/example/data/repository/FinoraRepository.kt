@@ -991,22 +991,30 @@ class FinoraRepository(
         }
     }
 
-    suspend fun updateCloudPreferences(userId: String, settings: UserSettings) {
-        if (syncService.isOnline()) {
-            syncService.updateProfilePreferences(
-                userId = userId,
-                primaryCurrency = settings.primaryCurrency.code,
-                language = settings.language.code,
-                themeMode = settings.themeMode.name
-            )
+    suspend fun updateCloudPreferences(userId: String, settings: UserSettings): Result<Unit> {
+        if (!syncService.isOnline()) {
+            FinoraSyncWorker.enqueueNow(context, userId)
+            return Result.failure(IllegalStateException("Settings saved locally. Cloud update queued for when the network returns."))
         }
+        val result = syncService.updateProfilePreferences(
+            userId = userId,
+            primaryCurrency = settings.primaryCurrency.code,
+            language = settings.language.code,
+            themeMode = settings.themeMode.name
+        )
+        if (result.isFailure) {
+            FinoraSyncWorker.enqueueNow(context, userId)
+            _syncMessage.value = result.exceptionOrNull()?.localizedMessage
+        }
+        return result
     }
 
     suspend fun wipeAllUserData(userId: String): Result<Unit> {
         return try {
-            if (syncService.isOnline()) {
-                syncService.deleteAllUserData(userId)
+            if (!syncService.isOnline()) {
+                return Result.failure(IllegalStateException("Connect to the internet before deleting all cloud data. No data was deleted."))
             }
+            syncService.deleteAllUserData(userId).getOrThrow()
             dao.deleteAllDebtPaymentsForUser(userId)
             dao.deleteAllDebtsForUser(userId)
             dao.deleteAllRecurringRulesForUser(userId)
