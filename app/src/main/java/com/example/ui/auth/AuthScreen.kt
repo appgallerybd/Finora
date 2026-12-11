@@ -50,7 +50,8 @@ fun AuthScreen(currentLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> 
                     if(register) OutlinedTextField(name,{name=it},label={Text(if(bn) "আপনার নাম" else "Name")},singleLine=true,modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(password,{password=it},label={Text(if(bn) "পাসওয়ার্ড" else "Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-                    if(!error.isNullOrBlank()) Text(error!!,color=MaterialTheme.colorScheme.error)\n                    if(!notice.isNullOrBlank()) Text(notice!!,color=EmeraldGreen)
+                    if(!error.isNullOrBlank()) Text(error!!,color=MaterialTheme.colorScheme.error)
+                    if(!notice.isNullOrBlank()) Text(notice!!,color=EmeraldGreen)
                     Button(onClick={error=null;loading=true;scope.launch { val result=if(register) auth.signUp(email,password,name) else auth.signIn(email,password); loading=false; result.onSuccess{onAuthSuccess(it.user)}.onFailure{error=it.localizedMessage ?: "Authentication failed"} }},enabled=!loading && email.isNotBlank() && password.isNotBlank() && (!register || name.isNotBlank()),modifier=Modifier.fillMaxWidth().height(52.dp),colors=ButtonDefaults.buttonColors(containerColor=EmeraldGreen)) {
                         if(loading) CircularProgressIndicator(Modifier.size(22.dp),color=Color.White) else Text(if(register) {if(bn) "রেজিস্ট্রেশন করুন" else "Create account"} else {if(bn) "লগইন করুন" else "Sign in"},color=Color.White)
                     }
