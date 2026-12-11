@@ -288,6 +288,12 @@ fun TransactionsScreen(
                 }
             }
 
+            Text(
+                text = "${filtered.size} ${strings.navTransactions.lowercase()}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
