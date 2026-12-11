@@ -64,8 +64,15 @@ class SupabaseSyncService(
     )
 
     suspend fun hasRemoteUserData(userId: String): Result<Boolean> = runCatching {
-        val tables = listOf("accounts", "categories")
-        tables.any { api.selectAll(it, userId).getOrThrow().length() > 0 }
+        val tables = listOf(
+            "accounts", "categories", "transactions", "budgets",
+            "savings_goals", "savings_contributions", "recurring_rules",
+            "debts", "debt_payments"
+        )
+        for (table in tables) {
+            if (api.selectAll(table, userId).getOrThrow().length() > 0) return@runCatching true
+        }
+        false
     }
 
     suspend fun pushPendingToCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
