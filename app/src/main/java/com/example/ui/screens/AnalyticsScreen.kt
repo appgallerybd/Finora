@@ -215,8 +215,8 @@ fun AnalyticsScreen(
 
         // Monthly Trend
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(strings.monthlyTrend, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
                     MonthlyTrendLineChart(points = monthlyTrend)
@@ -226,8 +226,8 @@ fun AnalyticsScreen(
 
         // Weekly Overview
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(strings.weeklyOverview, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
                     IncomeVsExpenseBarChart(points = weeklyPoints, currencyCode = primaryCurrency)
@@ -237,7 +237,7 @@ fun AnalyticsScreen(
 
         // Category Breakdown
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(strings.topSpendingCategories, style = MaterialTheme.typography.titleMedium)
                     ExpenseDonutChart(slices = categorySlices, currencyCode = primaryCurrency)
@@ -260,7 +260,7 @@ fun AnalyticsScreen(
 
         // Account Breakdown
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(strings.accountBreakdown, style = MaterialTheme.typography.titleMedium)
                     state.accounts.filter { !it.archived }.forEach { acc ->
