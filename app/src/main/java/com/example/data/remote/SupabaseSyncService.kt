@@ -156,7 +156,7 @@ class SupabaseSyncService(
             .forEach { api.deleteUserRows(it, userId).getOrThrow() }
     }
 
-    private fun JSONArray.toObjects(convert: (JSONObject)->Any): List<Any> =
+    private fun <T> JSONArray.toObjects(convert: (JSONObject)->T): List<T> =
         (0 until length()).map { convert(getJSONObject(it)) }
 
     private fun AccountEntity.toJson() = JSONObject().put("user_id",userId).put("id",id).put("name",name).put("type",type).put("currency",currency).put("initial_balance",initialBalance).put("current_balance",currentBalance).put("color_hex",colorHex).put("icon_name",iconName).put("archived",archived).put("deleted",deleted).put("created_at_epoch",createdAtEpoch).put("updated_at_epoch",updatedAtEpoch)
