@@ -47,6 +47,30 @@ class SupabaseDatabaseClient(
         }
     }
 
+    /** Fetch every row in bounded PostgREST pages; default server page caps must not truncate sync. */
+    suspend fun selectAll(
+        table: String,
+        userId: String,
+        pageSize: Int = 500
+    ): Result<JSONArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(pageSize in 1..1000)
+            val all = JSONArray()
+            var offset = 0
+            while (true) {
+                val page = select(
+                    table,
+                    userId,
+                    mapOf("limit" to pageSize.toString(), "offset" to offset.toString())
+                ).getOrThrow()
+                for (index in 0 until page.length()) all.put(page.getJSONObject(index))
+                if (page.length() < pageSize) break
+                offset += pageSize
+            }
+            all
+        }
+    }
+
     suspend fun upsert(
         table: String,
         userId: String,
