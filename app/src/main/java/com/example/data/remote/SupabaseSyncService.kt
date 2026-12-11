@@ -54,10 +54,9 @@ class SupabaseSyncService(
 
     suspend fun updateProfilePreferences(
         userId: String, primaryCurrency: String, language: String, themeMode: String
-    ): Result<Unit> = api.upsertProfile(
+    ): Result<Unit> = api.patchProfile(
         userId,
         JSONObject()
-            .put("user_id", userId)
             .put("primary_currency", primaryCurrency)
             .put("language", language)
             .put("theme_mode", themeMode)
