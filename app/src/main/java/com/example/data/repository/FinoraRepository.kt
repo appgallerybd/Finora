@@ -143,14 +143,25 @@ class FinoraRepository(
         _syncHealth.value = SyncHealth.SYNCING
         return try {
             val push = syncService.pushPendingToCloud(userId, dao)
-            val pull = syncService.pullAllFromCloud(userId, dao)
-            if (push.isSuccess && pull.isSuccess) {
+            val pull = if (push.isSuccess) syncService.pullAllFromCloud(userId, dao)
+                else Result.failure(push.exceptionOrNull() ?: Exception("Upload failed"))
+            val settings = prefs.settings.first()
+            val profile = if (push.isSuccess && pull.isSuccess) {
+                syncService.updateProfilePreferences(
+                    userId,
+                    settings.primaryCurrency.code,
+                    settings.language.code,
+                    settings.themeMode.name
+                )
+            } else Result.failure(pull.exceptionOrNull() ?: Exception("Download failed"))
+            if (push.isSuccess && pull.isSuccess && profile.isSuccess) {
                 prefs.setLastSyncedAt(System.currentTimeMillis())
                 _syncHealth.value = SyncHealth.SYNCED
                 _syncMessage.value = null
                 Result.success(Unit)
             } else {
-                val err = push.exceptionOrNull() ?: pull.exceptionOrNull() ?: Exception("Sync failed")
+                val err = push.exceptionOrNull() ?: pull.exceptionOrNull()
+                    ?: profile.exceptionOrNull() ?: Exception("Sync failed")
                 _syncHealth.value = SyncHealth.SYNC_FAILED
                 _syncMessage.value = err.localizedMessage
                 Result.failure(err)
