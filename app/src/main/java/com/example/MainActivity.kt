@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -102,6 +104,22 @@ private fun FinoraMainScaffold(viewModel: FinoraViewModel, onSignOut: () -> Unit
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // Retry pending Room changes automatically when connectivity returns.
+    val connectivityManager = remember(context) {
+        context.getSystemService(ConnectivityManager::class.java)
+    }
+    DisposableEffect(viewModel, connectivityManager) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModel.syncNow()
+            }
+        }
+        runCatching { connectivityManager.registerDefaultNetworkCallback(callback) }
+        onDispose {
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+        }
+    }
 
     var unlockedInSession by remember { mutableStateOf(false) }
     val needsLock = state.settings.appLockEnabled && state.settings.pinHash.isNotBlank() && !unlockedInSession
