@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+      - feat/supabase-migration
     tags:
       - "v*"
   workflow_dispatch:
