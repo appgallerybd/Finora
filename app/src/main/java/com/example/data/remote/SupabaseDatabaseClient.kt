@@ -18,8 +18,8 @@ class SupabaseDatabaseClient(
     private val auth: SupabaseAuthClient
 ) {
     companion object {
-        private const val SUPABASE_URL = "https://mmwnjpvwnbanmbuvznvs.supabase.co"
-        private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Q-SGwnbNU4es5r98zVaVJA_xEmSo6wI"
+        private val SUPABASE_URL = BuildConfig.SUPABASE_URL
+        private val SUPABASE_PUBLISHABLE_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     }
 
     private fun requireCurrentUser(expectedUserId: String) {
