@@ -25,13 +25,15 @@ import com.example.data.remote.FinoraSyncWorker
 import java.util.Calendar
 import java.util.UUID
 
+private object FinoraSyncCoordinator { val mutex = Mutex() }
+
 class FinoraRepository(
     private val context: Context,
     private val dao: FinoraDao,
     private val syncService: SupabaseSyncService,
     val prefs: UserPreferencesRepository
 ) {
-    private val syncMutex = Mutex()
+    private val syncMutex = FinoraSyncCoordinator.mutex
     private val _syncHealth = MutableStateFlow(SyncHealth.SYNCED)
     val syncHealth: StateFlow<SyncHealth> = _syncHealth.asStateFlow()
 
