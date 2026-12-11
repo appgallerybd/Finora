@@ -51,6 +51,8 @@ class FinoraRepository(
     ) {
         syncMutex.withLock {
             val currentSettings = prefs.settings.first()
+            var cloudReady = false
+
             if (syncService.isOnline()) {
                 _syncHealth.value = SyncHealth.SYNCING
                 val profileResult = syncService.ensureOrFetchProfile(
@@ -62,43 +64,65 @@ class FinoraRepository(
                     defaultLanguage = currentSettings.language.code,
                     defaultTheme = currentSettings.themeMode.name
                 )
-                profileResult.onSuccess { profile ->
+                if (profileResult.isSuccess) {
+                    val profile = profileResult.getOrThrow()
                     prefs.setPrimaryCurrency(SupportedCurrency.fromCode(profile.primaryCurrency))
                     prefs.setLanguage(AppLanguage.fromCode(profile.language))
                     prefs.setThemeMode(ThemeMode.safeValueOf(profile.themeMode))
-                }
-                syncService.pushPendingToCloud(userId, dao)
-                val pullRes = syncService.pullAllFromCloud(userId, dao)
-                _syncHealth.value = if (pullRes.isSuccess) {
-                    prefs.setLastSyncedAt(System.currentTimeMillis())
-                    SyncHealth.SYNCED
+                    val pushResult = syncService.pushPendingToCloud(userId, dao)
+                    val pullResult = if (pushResult.isSuccess) {
+                        syncService.pullAllFromCloud(userId, dao)
+                    } else Result.failure(pushResult.exceptionOrNull() ?: IllegalStateException("Initial upload failed"))
+                    cloudReady = pushResult.isSuccess && pullResult.isSuccess
+                    if (!cloudReady) {
+                        val failure = pushResult.exceptionOrNull() ?: pullResult.exceptionOrNull()
+                        _syncMessage.value = failure?.localizedMessage ?: "Initial cloud sync failed"
+                    }
                 } else {
-                    SyncHealth.SYNC_FAILED
+                    _syncMessage.value = profileResult.exceptionOrNull()?.localizedMessage
+                        ?: "Could not load your cloud profile"
                 }
+                _syncHealth.value = if (cloudReady) SyncHealth.SYNCED else SyncHealth.SYNC_FAILED
             } else {
                 _syncHealth.value = SyncHealth.OFFLINE
             }
 
-            // Seed defaults only if user has neither local nor cloud records
+            // Never seed defaults merely because a remote read failed; that can duplicate
+            // a returning user's existing cloud data.
             val existingCats = dao.getAllCategoriesRaw(userId)
             val existingAccounts = dao.getAllAccountsRaw(userId)
             if (existingCats.isEmpty() && existingAccounts.isEmpty()) {
-                val hasRemote = if (syncService.isOnline()) {
-                    syncService.hasRemoteUserData(userId).getOrDefault(false)
-                } else false
-                if (!hasRemote) {
+                val maySeed = if (syncService.isOnline()) {
+                    val remoteResult = syncService.hasRemoteUserData(userId)
+                    if (remoteResult.isFailure) {
+                        _syncHealth.value = SyncHealth.SYNC_FAILED
+                        _syncMessage.value = remoteResult.exceptionOrNull()?.localizedMessage
+                            ?: "Could not check existing cloud data"
+                        false
+                    } else !remoteResult.getOrThrow()
+                } else {
+                    // Keep first-run onboarding available offline; seed records remain pending.
+                    true
+                }
+                if (maySeed) {
                     val currency = prefs.settings.first().primaryCurrency.code
                     seedDefaultsForNewUser(userId, currency)
-                    if (syncService.isOnline()) {
-                        syncService.pushPendingToCloud(userId, dao)
-                    }
                 }
             }
+
             processDueRecurringRulesInternal(userId)
             if (syncService.isOnline()) {
-                syncService.pushPendingToCloud(userId, dao)
-                prefs.setLastSyncedAt(System.currentTimeMillis())
-                _syncHealth.value = SyncHealth.SYNCED
+                val finalPush = syncService.pushPendingToCloud(userId, dao)
+                if (finalPush.isSuccess && cloudReady) {
+                    prefs.setLastSyncedAt(System.currentTimeMillis())
+                    _syncHealth.value = SyncHealth.SYNCED
+                    _syncMessage.value = null
+                } else {
+                    _syncHealth.value = SyncHealth.SYNC_FAILED
+                    if (finalPush.isFailure) {
+                        _syncMessage.value = finalPush.exceptionOrNull()?.localizedMessage
+                    }
+                }
             }
         }
     }
