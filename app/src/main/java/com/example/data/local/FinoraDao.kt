@@ -137,6 +137,34 @@ interface FinoraDao {
     @Query("SELECT * FROM debt_payments WHERE userId = :userId AND syncStatus != 'SYNCED'")
     suspend fun getPendingDebtPayments(userId: String): List<DebtPaymentEntity>
 
+    // Mark only the exact version that was uploaded. A concurrent local edit must stay pending.
+    @Query("UPDATE accounts SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markAccountSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE categories SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markCategorySynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE transactions SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markTransactionSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE budgets SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markBudgetSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE savings_goals SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markSavingsGoalSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE savings_contributions SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markSavingsContributionSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE recurring_rules SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markRecurringRuleSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE debts SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markDebtSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
+    @Query("UPDATE debt_payments SET syncStatus = 'SYNCED', lastSyncedAtEpoch = :now WHERE userId = :userId AND id = :id AND updatedAtEpoch = :uploadedAt")
+    suspend fun markDebtPaymentSynced(userId: String, id: String, uploadedAt: Long, now: Long)
+
     // --- Upserts ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAccount(item: AccountEntity)
