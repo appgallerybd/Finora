@@ -85,6 +85,7 @@ class SupabaseDatabaseClient(
                     JSONArray().put(profile),
                     prefer = "resolution=merge-duplicates,return=minimal"
                 )
+                Unit
             }
         }
 
