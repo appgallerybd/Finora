@@ -71,45 +71,61 @@ class SupabaseSyncService(
     suspend fun pushPendingToCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
         var count = 0
         val now = System.currentTimeMillis()
-        suspend fun push(table: String, rows: List<JSONObject>) {
-            if (rows.isEmpty()) return
-            api.upsert(table, userId, JSONArray(rows)).getOrThrow()
-            count += rows.size
+
+        val accounts = dao.getPendingAccounts(userId)
+        if (accounts.isNotEmpty()) {
+            api.upsert("accounts", userId, JSONArray(accounts.map { it.toJson() })).getOrThrow()
+            dao.upsertAccounts(accounts.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += accounts.size
         }
-        push("accounts", dao.getPendingAccounts(userId).map { it.toJson() })
-        dao.getPendingAccounts(userId).forEach { dao.upsertAccount(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
         val categories = dao.getPendingCategories(userId)
-        push("categories", categories.map { it.toJson() })
-        categories.forEach { dao.upsertCategory(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (categories.isNotEmpty()) {
+            api.upsert("categories", userId, JSONArray(categories.map { it.toJson() })).getOrThrow()
+            dao.upsertCategories(categories.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += categories.size
+        }
         val transactions = dao.getPendingTransactions(userId)
-        push("transactions", transactions.map { it.toJson() })
-        transactions.forEach { dao.upsertTransaction(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (transactions.isNotEmpty()) {
+            api.upsert("transactions", userId, JSONArray(transactions.map { it.toJson() })).getOrThrow()
+            dao.upsertTransactions(transactions.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += transactions.size
+        }
         val budgets = dao.getPendingBudgets(userId)
-        push("budgets", budgets.map { it.toJson() })
-        budgets.forEach { dao.upsertBudget(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (budgets.isNotEmpty()) {
+            api.upsert("budgets", userId, JSONArray(budgets.map { it.toJson() })).getOrThrow()
+            dao.upsertBudgets(budgets.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += budgets.size
+        }
         val goals = dao.getPendingSavingsGoals(userId)
-        push("savings_goals", goals.map { it.toJson() })
-        goals.forEach { dao.upsertSavingsGoal(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (goals.isNotEmpty()) {
+            api.upsert("savings_goals", userId, JSONArray(goals.map { it.toJson() })).getOrThrow()
+            dao.upsertSavingsGoals(goals.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += goals.size
+        }
         val contributions = dao.getPendingSavingsContributions(userId)
-        push("savings_contributions", contributions.map { it.toJson() })
-        contributions.forEach { dao.upsertSavingsContribution(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (contributions.isNotEmpty()) {
+            api.upsert("savings_contributions", userId, JSONArray(contributions.map { it.toJson() })).getOrThrow()
+            dao.upsertSavingsContributions(contributions.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += contributions.size
+        }
         val rules = dao.getPendingRecurringRules(userId)
-        push("recurring_rules", rules.map { it.toJson() })
-        rules.forEach { dao.upsertRecurringRule(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (rules.isNotEmpty()) {
+            api.upsert("recurring_rules", userId, JSONArray(rules.map { it.toJson() })).getOrThrow()
+            dao.upsertRecurringRules(rules.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += rules.size
+        }
         val debts = dao.getPendingDebts(userId)
-        push("debts", debts.map { it.toJson() })
-        debts.forEach { dao.upsertDebt(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
-
+        if (debts.isNotEmpty()) {
+            api.upsert("debts", userId, JSONArray(debts.map { it.toJson() })).getOrThrow()
+            dao.upsertDebts(debts.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += debts.size
+        }
         val payments = dao.getPendingDebtPayments(userId)
-        push("debt_payments", payments.map { it.toJson() })
-        payments.forEach { dao.upsertDebtPayment(it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now)) }
+        if (payments.isNotEmpty()) {
+            api.upsert("debt_payments", userId, JSONArray(payments.map { it.toJson() })).getOrThrow()
+            dao.upsertDebtPayments(payments.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            count += payments.size
+        }
         count
     }
 
