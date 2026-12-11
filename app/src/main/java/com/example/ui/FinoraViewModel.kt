@@ -331,6 +331,7 @@ class FinoraViewModel(
         viewModelScope.launch {
             repository.prefs.setLanguage(lang)
             repository.updateCloudPreferences(currentUserId, repository.prefs.settings.first())
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Cloud preferences will sync when online" }
         }
     }
 
@@ -338,6 +339,7 @@ class FinoraViewModel(
         viewModelScope.launch {
             repository.prefs.setThemeMode(mode)
             repository.updateCloudPreferences(currentUserId, repository.prefs.settings.first())
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Cloud preferences will sync when online" }
         }
     }
 
@@ -345,6 +347,7 @@ class FinoraViewModel(
         viewModelScope.launch {
             repository.prefs.setPrimaryCurrency(currency)
             repository.updateCloudPreferences(currentUserId, repository.prefs.settings.first())
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Cloud preferences will sync when online" }
         }
     }
 
