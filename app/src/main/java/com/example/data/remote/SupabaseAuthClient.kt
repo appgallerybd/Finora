@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.content.Context
+import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -35,8 +36,8 @@ class SupabaseAuthClient(context: Context) {
     data class Session(val accessToken: String, val refreshToken: String, val user: User)
 
     companion object {
-        private const val SUPABASE_URL = "https://mmwnjpvwnbanmbuvznvs.supabase.co"
-        private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Q-SGwnbNU4es5r98zVaVJA_xEmSo6wI"
+        private val SUPABASE_URL = BuildConfig.SUPABASE_URL
+        private val SUPABASE_PUBLISHABLE_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
         private const val PREF_ACCESS = "access_token"
         private const val PREF_REFRESH = "refresh_token"
         private const val PREF_USER_ID = "user_id"
