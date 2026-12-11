@@ -76,64 +76,73 @@ class SupabaseSyncService(
     }
 
     suspend fun pushPendingToCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
-        var count = 0
+        var total = 0
         val now = System.currentTimeMillis()
+        val batchSize = 100
 
         val accounts = dao.getPendingAccounts(userId)
-        if (accounts.isNotEmpty()) {
-            api.upsert("accounts", userId, JSONArray(accounts.map { it.toJson() })).getOrThrow()
-            accounts.forEach { dao.markAccountSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += accounts.size
+        accounts.chunked(batchSize).forEach { batch ->
+            api.upsert("accounts", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markAccountSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += accounts.size
+
         val categories = dao.getPendingCategories(userId)
-        if (categories.isNotEmpty()) {
-            api.upsert("categories", userId, JSONArray(categories.map { it.toJson() })).getOrThrow()
-            categories.forEach { dao.markCategorySynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += categories.size
+        categories.chunked(batchSize).forEach { batch ->
+            api.upsert("categories", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markCategorySynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += categories.size
+
         val transactions = dao.getPendingTransactions(userId)
-        if (transactions.isNotEmpty()) {
-            api.upsert("transactions", userId, JSONArray(transactions.map { it.toJson() })).getOrThrow()
-            transactions.forEach { dao.markTransactionSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += transactions.size
+        transactions.chunked(batchSize).forEach { batch ->
+            api.upsert("transactions", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markTransactionSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += transactions.size
+
         val budgets = dao.getPendingBudgets(userId)
-        if (budgets.isNotEmpty()) {
-            api.upsert("budgets", userId, JSONArray(budgets.map { it.toJson() })).getOrThrow()
-            budgets.forEach { dao.markBudgetSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += budgets.size
+        budgets.chunked(batchSize).forEach { batch ->
+            api.upsert("budgets", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markBudgetSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += budgets.size
+
         val goals = dao.getPendingSavingsGoals(userId)
-        if (goals.isNotEmpty()) {
-            api.upsert("savings_goals", userId, JSONArray(goals.map { it.toJson() })).getOrThrow()
-            goals.forEach { dao.markSavingsGoalSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += goals.size
+        goals.chunked(batchSize).forEach { batch ->
+            api.upsert("savings_goals", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markSavingsGoalSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += goals.size
+
         val contributions = dao.getPendingSavingsContributions(userId)
-        if (contributions.isNotEmpty()) {
-            api.upsert("savings_contributions", userId, JSONArray(contributions.map { it.toJson() })).getOrThrow()
-            contributions.forEach { dao.markSavingsContributionSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += contributions.size
+        contributions.chunked(batchSize).forEach { batch ->
+            api.upsert("savings_contributions", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markSavingsContributionSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += contributions.size
+
         val rules = dao.getPendingRecurringRules(userId)
-        if (rules.isNotEmpty()) {
-            api.upsert("recurring_rules", userId, JSONArray(rules.map { it.toJson() })).getOrThrow()
-            rules.forEach { dao.markRecurringRuleSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += rules.size
+        rules.chunked(batchSize).forEach { batch ->
+            api.upsert("recurring_rules", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markRecurringRuleSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += rules.size
+
         val debts = dao.getPendingDebts(userId)
-        if (debts.isNotEmpty()) {
-            api.upsert("debts", userId, JSONArray(debts.map { it.toJson() })).getOrThrow()
-            debts.forEach { dao.markDebtSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += debts.size
+        debts.chunked(batchSize).forEach { batch ->
+            api.upsert("debts", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markDebtSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
+        total += debts.size
+
         val payments = dao.getPendingDebtPayments(userId)
-        if (payments.isNotEmpty()) {
-            api.upsert("debt_payments", userId, JSONArray(payments.map { it.toJson() })).getOrThrow()
-            payments.forEach { dao.markDebtPaymentSynced(userId, it.id, it.updatedAtEpoch, now) }
-            count += payments.size
+        payments.chunked(batchSize).forEach { batch ->
+            api.upsert("debt_payments", userId, JSONArray(batch.map { it.toJson() })).getOrThrow()
+            batch.forEach { dao.markDebtPaymentSynced(userId, it.id, it.updatedAtEpoch, now) }
         }
-        count
+        total += payments.size
+        total
     }
 
     suspend fun pullAllFromCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
