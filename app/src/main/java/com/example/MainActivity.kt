@@ -260,7 +260,12 @@ private fun FinoraMainScaffold(viewModel: FinoraViewModel, onSignOut: () -> Unit
         },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                NavigationBar(
+                    windowInsets = WindowInsets.navigationBars,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 8.dp
+                ) {
                     val items = listOf(
                         Triple("dashboard", strings.navHome, Icons.Rounded.Home),
                         Triple("transactions", strings.navTransactions, Icons.AutoMirrored.Rounded.ReceiptLong),
@@ -281,8 +286,20 @@ private fun FinoraMainScaffold(viewModel: FinoraViewModel, onSignOut: () -> Unit
                                     }
                                 }
                             },
-                            icon = { Icon(icon, contentDescription = label) },
-                            label = { Text(label, maxLines = 1) },
+                            icon = {
+                                Icon(
+                                    icon,
+                                    contentDescription = label,
+                                    modifier = Modifier.size(if (selected) 23.dp else 21.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
                             modifier = Modifier.testTag("nav_$route")
                         )
                     }
