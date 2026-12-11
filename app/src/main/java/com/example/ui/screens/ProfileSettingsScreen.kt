@@ -136,6 +136,14 @@ fun ProfileSettingsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            Text(
+                text = strings.navProfile,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         // Profile Header Card
         item {
             Surface(
@@ -361,10 +369,10 @@ fun ProfileSettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(8.dp)) {
                     SettingsNavRow(Icons.Rounded.Info, strings.aboutApp) {
-                        showInfoDialog = strings.aboutApp to "Finora v1.0.0\nTake Control of Your Money.\nOffline-first SQLite + Firebase Cloud Sync."
+                        showInfoDialog = strings.aboutApp to "Finora v1.0.0\nTake Control of Your Money.\nOffline-first storage + Supabase Cloud Sync."
                     }
                     SettingsNavRow(Icons.Rounded.PrivacyTip, strings.privacyPolicy) {
-                        showInfoDialog = strings.privacyPolicy to "All financial data is stored locally in encrypted SQLite and isolated per authenticated user ID in Firestore."
+                        showInfoDialog = strings.privacyPolicy to "All financial data is stored locally on this device and synced to Supabase under the authenticated user account."
                     }
                     SettingsNavRow(Icons.Rounded.Description, strings.termsConditions) {
                         showInfoDialog = strings.termsConditions to "Finora is a personal finance tracking tool. Exported statements and currency conversions are for personal reference."
