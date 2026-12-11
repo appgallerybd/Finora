@@ -36,7 +36,10 @@ class SupabaseDatabaseClient(
         runCatching {
             requireCurrentUser(userId)
             val params = linkedMapOf("select" to "*", "user_id" to "eq.$userId")
-            query.forEach { (key, value) ->\n                require(key != "user_id" && key != "select") { "Reserved PostgREST filter: $key" }\n                params[key] = value\n            }
+            query.forEach { (key, value) ->
+                require(key != "user_id" && key != "select") { "Reserved PostgREST filter: $key" }
+                params[key] = value
+            }
             val suffix = params.entries.joinToString("&") { (key, value) ->
                 "${encode(key)}=${encode(value)}"
             }
