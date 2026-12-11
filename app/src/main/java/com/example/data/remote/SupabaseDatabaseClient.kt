@@ -61,7 +61,7 @@ class SupabaseDatabaseClient(
                 val page = select(
                     table,
                     userId,
-                    mapOf("limit" to pageSize.toString(), "offset" to offset.toString())
+                    mapOf("limit" to pageSize.toString(), "offset" to offset.toString(), "order" to "id.asc")
                 ).getOrThrow()
                 for (index in 0 until page.length()) all.put(page.getJSONObject(index))
                 if (page.length() < pageSize) break
@@ -95,6 +95,21 @@ class SupabaseDatabaseClient(
             }
         }
     }
+
+    /** Update only supplied profile columns; omitted identity fields remain unchanged. */
+    suspend fun patchProfile(userId: String, changes: JSONObject): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                requireCurrentUser(userId)
+                request(
+                    "PATCH",
+                    "/rest/v1/profiles?user_id=eq.${encode(userId)}",
+                    changes,
+                    prefer = "return=minimal"
+                )
+                Unit
+            }
+        }
 
     suspend fun upsertProfile(userId: String, profile: JSONObject): Result<Unit> =
         withContext(Dispatchers.IO) {
