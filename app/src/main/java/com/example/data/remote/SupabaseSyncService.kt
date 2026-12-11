@@ -65,7 +65,7 @@ class SupabaseSyncService(
 
     suspend fun hasRemoteUserData(userId: String): Result<Boolean> = runCatching {
         val tables = listOf("accounts", "categories")
-        tables.any { api.select(it, userId).getOrThrow().length() > 0 }
+        tables.any { api.selectAll(it, userId).getOrThrow().length() > 0 }
     }
 
     suspend fun pushPendingToCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
@@ -132,7 +132,7 @@ class SupabaseSyncService(
     suspend fun pullAllFromCloud(userId: String, dao: FinoraDao): Result<Int> = runCatching {
         val now = System.currentTimeMillis()
         var count = 0
-        suspend fun rows(table: String) = api.select(table, userId).getOrThrow()
+        suspend fun rows(table: String) = api.selectAll(table, userId).getOrThrow()
         val remoteAccounts = rows("accounts").toObjects { it.toAccount(userId, now) }
         count += merge(remoteAccounts, dao.getAllAccountsRaw(userId), { it.id }, { it.syncStatus }, { it.updatedAtEpoch }, { it.updatedAtEpoch }, { dao.upsertAccounts(it) })
         val remoteCategories = rows("categories").toObjects { it.toCategory(userId, now) }
