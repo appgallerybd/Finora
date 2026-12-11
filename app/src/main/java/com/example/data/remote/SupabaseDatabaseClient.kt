@@ -1,6 +1,5 @@
 package com.example.data.remote
 
-import com.example.BuildConfig
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,8 +19,8 @@ class SupabaseDatabaseClient(
     private val auth: SupabaseAuthClient
 ) {
     companion object {
-        private val SUPABASE_URL = BuildConfig.SUPABASE_URL
-        private val SUPABASE_PUBLISHABLE_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+        private const val SUPABASE_URL = SupabaseConfig.URL
+        private const val SUPABASE_PUBLISHABLE_KEY = SupabaseConfig.PUBLISHABLE_KEY
     }
 
     private fun requireCurrentUser(expectedUserId: String) {
