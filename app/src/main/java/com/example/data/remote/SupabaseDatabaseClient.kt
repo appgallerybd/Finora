@@ -67,6 +67,7 @@ class SupabaseDatabaseClient(
                     rows,
                     prefer = "resolution=merge-duplicates,return=minimal"
                 )
+                Unit
             }
         }
     }
@@ -95,6 +96,7 @@ class SupabaseDatabaseClient(
                     "DELETE",
                     "/rest/v1/${safeTable(table)}?user_id=eq.${encode(userId)}"
                 )
+                Unit
             }
         }
 
