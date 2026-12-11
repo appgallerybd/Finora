@@ -34,6 +34,7 @@ import com.example.data.preferences.UserSettings
 import com.example.data.remote.SupabaseDatabaseClient
 import com.example.data.remote.SupabaseSyncService
 import com.example.data.remote.SupabaseAuthClient
+import com.example.data.remote.FinoraSyncWorker
 import com.example.data.repository.FinoraRepository
 import com.example.ui.FinoraViewModel
 import com.example.ui.auth.AuthScreen
@@ -89,8 +90,16 @@ fun FinoraAppRoot() {
                             FinoraViewModel(repository=repo,currentUserId=uid,displayName=user.displayName ?: user.email ?: "Finora User",email=user.email,photoUrl=null)
                         }
                     })
+                    LaunchedEffect(uid) {
+                        FinoraSyncWorker.schedulePeriodic(context, uid)
+                        FinoraSyncWorker.enqueueNow(context, uid)
+                    }
                     FinoraMainScaffold(viewModel=vm,onSignOut={
-                        scope.launch { auth.signOut(); currentUser=null }
+                        scope.launch {
+                            FinoraSyncWorker.cancel(context, uid)
+                            auth.signOut()
+                            currentUser=null
+                        }
                     })
                 }
             }
