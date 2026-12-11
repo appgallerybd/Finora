@@ -163,13 +163,7 @@ class FinoraRepository(
     }
 
     private fun triggerBackgroundSync(scope: CoroutineScope, userId: String) {
-        scope.launch(Dispatchers.IO) {
-            if (!syncService.isOnline()) {
-                _syncHealth.value = SyncHealth.OFFLINE
-                return@launch
-            }
-            syncNow(userId)
-        }
+        FinoraSyncWorker.enqueueNow(context, userId)
     }
 
     // --- Transactions & Transfers ---
