@@ -75,55 +75,55 @@ class SupabaseSyncService(
         val accounts = dao.getPendingAccounts(userId)
         if (accounts.isNotEmpty()) {
             api.upsert("accounts", userId, JSONArray(accounts.map { it.toJson() })).getOrThrow()
-            dao.upsertAccounts(accounts.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            accounts.forEach { dao.markAccountSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += accounts.size
         }
         val categories = dao.getPendingCategories(userId)
         if (categories.isNotEmpty()) {
             api.upsert("categories", userId, JSONArray(categories.map { it.toJson() })).getOrThrow()
-            dao.upsertCategories(categories.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            categories.forEach { dao.markCategorySynced(userId, it.id, it.updatedAtEpoch, now) }
             count += categories.size
         }
         val transactions = dao.getPendingTransactions(userId)
         if (transactions.isNotEmpty()) {
             api.upsert("transactions", userId, JSONArray(transactions.map { it.toJson() })).getOrThrow()
-            dao.upsertTransactions(transactions.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            transactions.forEach { dao.markTransactionSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += transactions.size
         }
         val budgets = dao.getPendingBudgets(userId)
         if (budgets.isNotEmpty()) {
             api.upsert("budgets", userId, JSONArray(budgets.map { it.toJson() })).getOrThrow()
-            dao.upsertBudgets(budgets.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            budgets.forEach { dao.markBudgetSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += budgets.size
         }
         val goals = dao.getPendingSavingsGoals(userId)
         if (goals.isNotEmpty()) {
             api.upsert("savings_goals", userId, JSONArray(goals.map { it.toJson() })).getOrThrow()
-            dao.upsertSavingsGoals(goals.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            goals.forEach { dao.markSavingsGoalSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += goals.size
         }
         val contributions = dao.getPendingSavingsContributions(userId)
         if (contributions.isNotEmpty()) {
             api.upsert("savings_contributions", userId, JSONArray(contributions.map { it.toJson() })).getOrThrow()
-            dao.upsertSavingsContributions(contributions.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            contributions.forEach { dao.markSavingsContributionSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += contributions.size
         }
         val rules = dao.getPendingRecurringRules(userId)
         if (rules.isNotEmpty()) {
             api.upsert("recurring_rules", userId, JSONArray(rules.map { it.toJson() })).getOrThrow()
-            dao.upsertRecurringRules(rules.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            rules.forEach { dao.markRecurringRuleSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += rules.size
         }
         val debts = dao.getPendingDebts(userId)
         if (debts.isNotEmpty()) {
             api.upsert("debts", userId, JSONArray(debts.map { it.toJson() })).getOrThrow()
-            dao.upsertDebts(debts.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            debts.forEach { dao.markDebtSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += debts.size
         }
         val payments = dao.getPendingDebtPayments(userId)
         if (payments.isNotEmpty()) {
             api.upsert("debt_payments", userId, JSONArray(payments.map { it.toJson() })).getOrThrow()
-            dao.upsertDebtPayments(payments.map { it.copy(syncStatus=SyncStatus.SYNCED.name,lastSyncedAtEpoch=now) })
+            payments.forEach { dao.markDebtPaymentSynced(userId, it.id, it.updatedAtEpoch, now) }
             count += payments.size
         }
         count
