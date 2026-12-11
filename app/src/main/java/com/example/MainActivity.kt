@@ -29,7 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.*
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
-import com.example.data.remote.FirestoreSyncService
+import com.example.data.remote.SupabaseDatabaseClient
+import com.example.data.remote.SupabaseSyncService
 import com.example.data.remote.SupabaseAuthClient
 import com.example.data.repository.FinoraRepository
 import com.example.ui.FinoraViewModel
@@ -81,7 +82,7 @@ fun FinoraAppRoot() {
                         initializer {
                             val app=checkNotNull(this[APPLICATION_KEY])
                             val db=FinoraDatabase.getInstance(app)
-                            val sync=FirestoreSyncService(app)
+                            val sync=SupabaseSyncService(app, SupabaseDatabaseClient(auth))
                             val repo=FinoraRepository(context=app,dao=db.finoraDao(),syncService=sync,prefs=UserPreferencesRepository(app))
                             FinoraViewModel(repository=repo,currentUserId=uid,displayName=user.displayName ?: user.email ?: "Finora User",email=user.email,photoUrl=null)
                         }
